@@ -74,7 +74,7 @@ class WithDifferentLocationIT {
 	void migrationsShouldHaveBeenApplied() {
 		try (Session session = driver.session()) {
 			var lastNode = session.run(
-					"MATCH (n:__Neo4jMigration) WHERE NOT (n)-[:MIGRATED_TO]->(:__Neo4jMigration) RETURN n").single()
+					"MATCH (n:__Neo4jMigration) wHERE NOT EXISTS((n)-[:MIGRATED_TO]->(:__Neo4jMigration)) RETURN n").single()
 				.get("n").asNode();
 			assertThat(lastNode.get("version").asString()).isEqualTo("0002");
 			assertThat(lastNode.get("description").asString()).isEqualTo("2nd migration");

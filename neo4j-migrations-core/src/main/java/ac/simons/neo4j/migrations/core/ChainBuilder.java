@@ -21,6 +21,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import org.neo4j.driver.Record;
 import org.neo4j.driver.Result;
@@ -44,6 +46,7 @@ final class ChainBuilder {
 	 * A flag to force the chain builder into verification mode.
 	 */
 	private final boolean alwaysVerify;
+	static final Logger LOGGER = Logger.getLogger(ChainBuilder.class.getName());
 
 	ChainBuilder() {
 		this(false);
@@ -80,14 +83,16 @@ final class ChainBuilder {
 
 	@SuppressWarnings("squid:S3776") // Yep, this is a complex validation, but it still fits on one screen
 	private Map<MigrationVersion, Element> buildChain0(MigrationContext context, List<Migration> discoveredMigrations, boolean detailedCauses, ChainBuilderMode mode) {
-
+		LOGGER.log(Level.SEVERE, "RRRRRRRR--------------------------------MMMM");
+		LOGGER.log(Level.SEVERE, String.valueOf(mode == ChainBuilderMode.LOCAL));
+		LOGGER.log(Level.SEVERE, String.valueOf(mode == ChainBuilderMode.REMOTE));
 		Map<MigrationVersion, Element> appliedMigrations =
 			mode == ChainBuilderMode.LOCAL ? Collections.emptyMap() : getChainOfAppliedMigrations(context);
 		if (mode == ChainBuilderMode.REMOTE) {
 			// Only looking at remote, assume everything is applied
 			return Collections.unmodifiableMap(appliedMigrations);
 		}
-
+		LOGGER.log(Level.SEVERE, "TTTTTTTTT--------------------------------MMMM");
 		final String incompleteMigrationsMessage = "More migrations have been applied to the database than locally resolved.";
 		Map<MigrationVersion, Element> fullMigrationChain = new TreeMap<>(context.getConfig().getVersionComparator());
 		boolean outOfOrderAllowed = context.getConfig().isOutOfOrder();
@@ -177,7 +182,7 @@ final class ChainBuilder {
 
 		var query = """
 			MATCH p=(b:__Neo4jMigration {version:'BASELINE'}) - [r:MIGRATED_TO*] -> (l:__Neo4jMigration)
-			WHERE coalesce(b.migrationTarget,'<default>') = coalesce($migrationTarget,'<default>') AND NOT (l)-[:MIGRATED_TO]->(:__Neo4jMigration)
+			WHERE coalesce(b.migrationTarget,'<default>') = coalesce($migrationTarget,'<default>') AND NOT EXISTS((l)-[:MIGRATED_TO]->(:__Neo4jMigration))
 			WITH p
 			OPTIONAL MATCH (n:__Neo4jMigration) - [r:REPEATED] -> (n)
 			WITH p, r order by r.at DESC
@@ -188,6 +193,8 @@ final class ChainBuilder {
 			return session.executeRead(tx -> {
 				Map<MigrationVersion, Element> chain = new LinkedHashMap<>();
 				String migrationTarget = context.getConfig().getMigrationTargetIn(context).orElse(null);
+				LOGGER.log(Level.SEVERE, "77777777--------------------------------MMMM");
+				LOGGER.log(Level.SEVERE, migrationTarget);
 				Result result = tx.run(query, Collections.singletonMap("migrationTarget", migrationTarget));
 				// Might be empty (when nothing has applied yet)
 				if (result.hasNext()) {

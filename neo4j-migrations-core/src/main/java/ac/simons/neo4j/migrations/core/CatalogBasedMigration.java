@@ -378,6 +378,7 @@ final class CatalogBasedMigration implements MigrationWithPreconditions {
 
 	@Override
 	public void apply(MigrationContext context) {
+			LOGGER.log(Level.SEVERE, "HHHHHHHHH--------------------------------MMMM");
 
 		Neo4jVersion neo4jVersion = Neo4jVersion.of(context.getConnectionDetails().getServerVersion());
 		Neo4jEdition neo4jEdition = Neo4jEdition.of(context.getConnectionDetails().getServerEdition());
@@ -395,7 +396,7 @@ final class CatalogBasedMigration implements MigrationWithPreconditions {
 				.stream()
 				.map(op -> op.execute(operationContext))
 				.reduce(Counters.empty(), Counters::add);
-
+			LOGGER.log(Level.SEVERE, "DDDDDDDDD--------------------------------MMMM");
 			LOGGER.fine(() ->
 				String.format("Removed %d constraints and %d indexes, added %d constraints and %d indexes in total.",
 				counters.constraintsRemoved(), counters.indexesRemoved(), counters.constraintsAdded(), counters.indexesAdded()));
@@ -932,6 +933,7 @@ final class CatalogBasedMigration implements MigrationWithPreconditions {
 
 		@Override
 		public Counters execute(OperationContext context) {
+
 
 			try (Session queryRunner = context.sessionSupplier.get()) {
 				CatalogItem<?> item = getRequiredItem(context.catalog);

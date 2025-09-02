@@ -223,7 +223,7 @@ enum ConstraintToCypherRenderer implements Renderer<Constraint> {
 		Constraint.Type type = constraint.getType();
 		Operator operator = config.getOperator();
 
-		if (version == Neo4jVersion.V3_5 || version == Neo4jVersion.V4_0) {
+		if (version == Neo4jVersion.V3_5 || version == Neo4jVersion.V4_0 || version == Neo4jVersion.V_MEMGRAPH) {
 			return String.format("%s %#s ON (n:%s) ASSERT %s IS %s", operator, item, identifier, properties, type);
 		} else if (RANGE_41_TO_43.contains(version)) {
 			return String.format("%s %#s %sON (n:%s) ASSERT %s IS %s", operator, item, config.ifNotExistsOrEmpty(),
@@ -253,6 +253,6 @@ enum ConstraintToCypherRenderer implements Renderer<Constraint> {
 	}
 
 	Formattable formattableItem(Constraint item, RenderConfig config) {
-		return config.isIgnoreName() || config.getVersion() == Neo4jVersion.V3_5 ? new AnonymousCatalogItem(item) : new FormattableCatalogItem(item, config.getVersion());
+		return config.isIgnoreName() || config.getVersion() == Neo4jVersion.V3_5 || config.getVersion() == Neo4jVersion.V_MEMGRAPH ? new AnonymousCatalogItem(item) : new FormattableCatalogItem(item, config.getVersion());
 	}
 }

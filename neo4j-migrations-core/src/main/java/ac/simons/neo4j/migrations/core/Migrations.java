@@ -242,12 +242,13 @@ public final class Migrations {
 	 * @since 1.12.0
 	 */
 	public Optional<MigrationVersion> apply(boolean log) {
-
+		LOGGER.log(Level.SEVERE, "000000000--------------------------------MMMM");
 		return executeWithinLock(() -> {
 			if (log && STARTUP_LOGGER.isLoggable(Level.INFO)) {
 				STARTUP_LOGGER.info(() -> Messages.INSTANCE.format("startup_log", getUserAgent(), ConnectionDetailsFormatter.INSTANCE.format(this.getConnectionDetails())));
 			}
 			apply0(this.getMigrations());
+			LOGGER.log(Level.SEVERE, "555555555--------------------------------MMMM");
 			return getLastAppliedVersion();
 		}, LifecyclePhase.BEFORE_MIGRATE, LifecyclePhase.AFTER_MIGRATE, true);
 	}
@@ -655,6 +656,7 @@ public final class Migrations {
 				if (lock.isLocked()) {
 					lock.unlock();
 				}
+			LOGGER.log(Level.SEVERE, "22222222--------------------------------MMMM");
 			} catch (Exception e) {
 				LOGGER.log(Level.SEVERE, "Could not unlock… Please check for residues (Nodes labeled `__Neo4jMigrationsLock`).");
 			}
@@ -695,19 +697,20 @@ public final class Migrations {
 	}
 
 	private Optional<MigrationVersion> getLastAppliedVersion() {
-
+		LOGGER.log(Level.SEVERE, "PPPPPPPP--------------------------------MMMM");
 		try (Session session = context.getSchemaSession()) {
 			Node lastMigration = session.executeRead(tx ->
 				tx.run(
-					"MATCH (l:__Neo4jMigration) WHERE coalesce(l.migrationTarget,'<default>') = coalesce($migrationTarget,'<default>') AND NOT (l)-[:MIGRATED_TO]->(:__Neo4jMigration) RETURN l",
+					"MATCH (l:__Neo4jMigration) WHERE coalesce(l.migrationTarget,'<default>') = coalesce($migrationTarget,'<default>') AND NOT EXISTS((l)-[:MIGRATED_TO]->(:__Neo4jMigration)) RETURN l",
 						Collections.singletonMap(PROPERTY_MIGRATION_TARGET, config.getMigrationTargetIn(context).orElse(null)))
 				.single().get(0).asNode());
 
 			String version = lastMigration.get(PROPERTY_MIGRATION_VERSION).asString();
 			String description = lastMigration.get(PROPERTY_MIGRATION_DESCRIPTION).asString();
-
+			LOGGER.log(Level.SEVERE, "ZZZZZZZZZ--------------------------------MMMM");
 			return Optional.of(MigrationVersion.withValueAndDescription(version, description, lastMigration.get("repeatable").asBoolean(false)));
 		} catch (NoSuchRecordException e) {
+			LOGGER.log(Level.SEVERE, "OOOOOOOO--------------------------------MMMM");
 			return Optional.empty();
 		}
 	}
@@ -748,11 +751,13 @@ public final class Migrations {
 	private void apply0(List<Migration> migrations) {
 
 		ensureConstraints(context);
+		LOGGER.log(Level.SEVERE, "44444444--------------------------------MMMM");
 
 		// Validate and build the chain of migrations
 		MigrationChain chain = chainBuilder.buildChain(context, migrations);
+		LOGGER.log(Level.SEVERE, "99999999999--------------------------------MMMM");
 		StopVersion optionalStop = MigrationVersion.findTargetVersion(chain, config.getTarget()).orElse(null);
-
+		LOGGER.log(Level.SEVERE, "88888888888--------------------------------MMMM");
 		StopWatch stopWatch = new StopWatch();
 		MigrationVersion previousVersion = getLastAppliedVersion().orElseGet(MigrationVersion::baseline);
 		for (Migration migration : IterableMigrations.of(config, migrations, optionalStop)) {
@@ -778,6 +783,7 @@ public final class Migrations {
 			try {
 				stopWatch.start();
 				migration.apply(context);
+			LOGGER.log(Level.SEVERE, "6666666666--------------------------------MMMM");
 				long executionTime = stopWatch.stop();
 				previousVersion = recordApplication(chain.getUsername(), previousVersion, migration, executionTime, isRepeated);
 
@@ -806,13 +812,14 @@ public final class Migrations {
 
 		record ReplacedMigration(long oldRelId, long newMigrationNodeId) {
 		}
-
+		LOGGER.log(Level.SEVERE, "TRTRTRTRTTT--------------------------------MMMM");
+		String millisecond = context.getConnectionDetails().getServerVersion().equals("memgraph") ? "millisecond" : "milliseconds";
 		TransactionCallback<Optional<ReplacedMigration>> uow;
 		if (repeated) {
 			uow = t -> {
 				t.run(
 					"MATCH (l:__Neo4jMigration) WHERE l.version = $appliedMigration['version'] AND coalesce(l.migrationTarget,'<default>') = coalesce($migrationTarget,'<default>') WITH l "
-					+ "CREATE (l) - [:REPEATED {checksum: $appliedMigration['checksum'], at: datetime({timezone: 'UTC'}), in: duration( {milliseconds: $executionTime} ), by: $installedBy, connectedAs: $neo4jUser}] -> (l)",
+					+ "CREATE (l) - [:REPEATED {checksum: $appliedMigration['checksum'], at: datetime({timezone: 'UTC'}), in: duration( {" + millisecond + ": $executionTime} ), by: $installedBy, connectedAs: $neo4jUser}] -> (l)",
 					parameters).consume();
 				return Optional.empty();
 			};
@@ -836,7 +843,10 @@ public final class Migrations {
 				var createNewMigrationAndPath = """
 					OPTIONAL MATCH (p) -[om:MIGRATED_TO]-> (ot)
 					CREATE (c:__Neo4jMigration) SET c = $appliedMigration, c.migrationTarget = $migrationTarget
-					MERGE (p) - [:MIGRATED_TO {at: datetime({timezone: 'UTC'}), in: duration( {milliseconds: $executionTime} ), by: $installedBy, connectedAs: $neo4jUser}] -> (c)
+					MERGE (p) - [:MIGRATED_TO {at: datetime({timezone: 'UTC'}), in: duration( {"""
+					+ millisecond +
+					"""
+					: $executionTime} ), by: $installedBy, connectedAs: $neo4jUser}] -> (c)
 					RETURN id(c) AS insertedId, id(om) AS oldRelId, properties(om), id(ot) AS oldEndId
 					""";
 

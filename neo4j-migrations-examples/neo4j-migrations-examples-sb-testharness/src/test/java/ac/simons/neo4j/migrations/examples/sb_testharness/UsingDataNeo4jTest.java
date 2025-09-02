@@ -80,7 +80,7 @@ class UsingDataNeo4jTest {
 			assertThat(cnt).isEqualTo(1L);
 
 			String version = session.executeRead(
-				tx -> tx.run("MATCH (n:`__Neo4jMigration`) WHERE NOT ((n)-[:MIGRATED_TO]->()) return n.version")
+				tx -> tx.run("MATCH (n:`__Neo4jMigration`) WHERe NOT EXISTS((n)-[:MIGRATED_TO]->()) return n.version")
 					.single().get(0).asString());
 			assertThat(version).isEqualTo("0002");
 		}

@@ -96,7 +96,7 @@ final class MigrationsLock {
 			for (Constraint constraint : REQUIRED_CONSTRAINTS) {
 				String cypher = renderer.render(constraint, createConfig);
 				try {
-					constraintsAdded += HBD.silentCreateConstraintOrIndex(cd, session, cypher, null, LOCK_FAILED_MESSAGE_SUPPLIER);
+					constraintsAdded += HBD.silentCreateConstraintOrIndex(cd, session, cypher, null, () -> LOCK_FAILED_MESSAGE_SUPPLIER.get() + neo4jVersion + edition);
 				} catch (MigrationsException e) {
 					if (!constraintWithNameAlreadyExistsAndIsEquivalent(cd, session, constraint, e)) {
 						throw e;
@@ -195,7 +195,7 @@ final class MigrationsLock {
 		}
 
 		createUniqueConstraintIfNecessary();
-
+		LOGGER.log(Level.SEVERE, "MMMM--------------------------------MMMM");
 		try (Session session = context.getSchemaSession()) {
 			lockLockingLocks.writeLock().lock();
 			var internalId = session.executeWrite(t ->
@@ -205,6 +205,7 @@ final class MigrationsLock {
 			);
 			LOGGER.log(Level.FINE, "Acquired lock {0} with internal id {1}", new Object[] { id, internalId });
 			Runtime.getRuntime().addShutdownHook(cleanUpTask);
+			LOGGER.log(Level.SEVERE, "LLLLLLL--------------------------------MMMM");
 			return id;
 		} catch (Neo4jException e) {
 			throw new MigrationsException(

@@ -66,13 +66,19 @@ public enum Neo4jVersion {
 	/**
 	 * Constant when we assume the latest version.
 	 */
+	V_MEMGRAPH(true, Neo4jVersion.MEM_SHOW_CONSTRAINTS, Neo4jVersion.MEM_SHOW_INDEXES),
+	/**
+	 * Constant when we assume the latest version.
+	 */
 	LATEST;
 
 	private static final String OLD_SHOW_CONSTRAINTS = "CALL db.constraints()";
 	private static final String NEW_SHOW_CONSTRAINTS = "SHOW CONSTRAINTS YIELD *";
+	private static final String MEM_SHOW_CONSTRAINTS = "SHOW CONSTRAINTS INFO";
 
 	private static final String OLD_SHOW_INDEXES = "CALL db.indexes()";
 	private static final String NEW_SHOW_INDEXES = "SHOW INDEXES YIELD *";
+	private static final String MEM_SHOW_INDEXES = "SHOW INDEX INFO";
 
 	/**
 	 * A set of versions that have a concept of idempotent constraint / index statements.
@@ -97,7 +103,7 @@ public enum Neo4jVersion {
 	 */
 	public static Neo4jVersion of(String version) {
 
-		String value = version == null ? null : version.replaceFirst("(?i)Neo4j[/:]", "");
+		String value = version == null ? null : version.equals("memgraph") ? version : version.replaceFirst("(?i)Neo4j[/:]", "");
 		if (value == null) {
 			return UNDEFINED;
 		} else if (value.startsWith("3.5")) {
@@ -114,6 +120,8 @@ public enum Neo4jVersion {
 			return V4_4;
 		} else if (value.startsWith("5.")) {
 			return V5;
+		} else if (value.equals("memgraph")) {
+			return V_MEMGRAPH;
 		} else {
 			return LATEST;
 		}
@@ -203,7 +211,7 @@ public enum Neo4jVersion {
 	 * @since 1.11.0
 	 */
 	public int getMinorVersion() {
-		if (this == LATEST || this == UNDEFINED) {
+		if (this == LATEST || this == UNDEFINED || this == V_MEMGRAPH) {
 			return -1;
 		}
 		String[] parts = this.name().split("_");

@@ -62,7 +62,7 @@ class DefaultMigrationContextTest {
 		ExtendedResultSummary extendedResultSummary = new ExtendedResultSummary(false, "Neo4j/dev", "Enterprise", resultSummary);
 
 		Session session = mock(Session.class);
-		when(session.run("EXPLAIN CALL dbms.procedures() YIELD name RETURN count(*)"))
+		when(session.run("EXPLAIN CALL mg.procedures() YIELD name RETURN count(*)"))
 			.thenThrow(new ClientException(Neo4jCodes.PROCEDURE_NOT_FOUND, "n/a"));
 		when(session.executeRead(any())).thenReturn(extendedResultSummary);
 
@@ -73,7 +73,7 @@ class DefaultMigrationContextTest {
 		DefaultMigrationContext ctx = new DefaultMigrationContext(config, driver);
 		assertThatNoException().isThrownBy(ctx::getConnectionDetails);
 
-		verify(session).run("EXPLAIN CALL dbms.procedures() YIELD name RETURN count(*)");
+		verify(session).run("EXPLAIN CALL mg.procedures() YIELD name RETURN count(*)");
 	}
 
 	@Test

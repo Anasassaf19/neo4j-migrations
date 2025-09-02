@@ -42,7 +42,7 @@ final class HBD {
 
 	static boolean is44OrHigher(ConnectionDetails connectionDetails) {
 
-		if (connectionDetails.getServerVersion() == null) {
+		if (connectionDetails.getServerVersion() == null || connectionDetails.getServerVersion().equals("memgraph")) {
 			return false;
 		}
 
@@ -61,7 +61,7 @@ final class HBD {
 		finalStatement = statement.replace("$name ", replacement);
 
 		try {
-			return session.executeWrite(tx -> tx.run(finalStatement).consume().counters().constraintsAdded());
+			return session.run(finalStatement).consume().counters().constraintsAdded();
 		} catch (Neo4jException e) {
 
 			if (!Neo4jCodes.CODES_FOR_EXISTING_CONSTRAINT.contains(e.code())) {
