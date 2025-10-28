@@ -64,7 +64,7 @@ public enum Neo4jVersion {
 	 */
 	V5,
 	/**
-	 * Constant when we assume the latest version.
+	 * Constant for all memgraph.
 	 */
 	V_MEMGRAPH(true, Neo4jVersion.MEM_SHOW_CONSTRAINTS, Neo4jVersion.MEM_SHOW_INDEXES),
 	/**

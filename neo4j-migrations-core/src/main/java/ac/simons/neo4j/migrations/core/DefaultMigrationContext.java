@@ -22,8 +22,6 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.function.UnaryOperator;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 
 import org.neo4j.driver.AccessMode;
 import org.neo4j.driver.BookmarkManager;
@@ -50,7 +48,6 @@ import org.neo4j.driver.summary.ServerInfo;
  */
 final class DefaultMigrationContext implements MigrationContext {
 
-	private static final Logger LOGGER = Logger.getLogger(DefaultMigrationContext.class.getName());
 	private static final Method WITH_IMPERSONATED_USER = findWithImpersonatedUser();
 	private final UnaryOperator<SessionConfig.Builder> applySchemaDatabase;
 
@@ -169,7 +166,17 @@ final class DefaultMigrationContext implements MigrationContext {
 	private boolean hasDbmsProcedures() {
 
 		try (Session session = this.getSchemaSession()) {
-			ResultSummary consume = session.run("EXPLAIN CALL mg.procedures() YIELD name RETURN count(*)").consume();
+			ResultSummary consume;
+			try {
+				consume = session.run("EXPLAIN CALL dbms.procedures() YIELD name RETURN count(*)").consume();
+			} catch (ClientException e) {
+				if (e.getMessage().contains("There is no procedure named 'dbms.procedures'")) {
+					consume = session.run("EXPLAIN CALL mg.procedures() YIELD name RETURN count(*)").consume();
+					return consume.notifications().stream().map(Notification::code)
+							.noneMatch(Neo4jCodes.FEATURE_DEPRECATION_WARNING::equals);
+					}
+				throw e;
+			}
 			return consume.notifications().stream().map(Notification::code)
 				.noneMatch(Neo4jCodes.FEATURE_DEPRECATION_WARNING::equals);
 		} catch (ClientException e) {
@@ -196,35 +203,38 @@ final class DefaultMigrationContext implements MigrationContext {
 	private ConnectionDetails getConnectionDetails0() {
 
 		TransactionCallback<ExtendedResultSummary> extendedResultSummaryTransactionWork;
-//        if (true) {
-//            extendedResultSummaryTransactionWork = tx -> {
-//                Result result = tx.run("""
-//					CALL mg.procedures() YIELD name
-//					RETURN count(*) > 0"""
-//                );
-//                boolean showCurrentUserExists = true;
-//                String version = "MEMGRAPH";
-//                String edition = "COMMUNITY";
-//                ResultSummary summary = result.consume();
-//                return new ExtendedResultSummary(showCurrentUserExists, version, edition, summary);
-//            };
-//        } else
 		if (hasDbmsProcedures()) {
 			extendedResultSummaryTransactionWork = tx -> {
-				Result result = tx.run("""
-					//CALL mg.procedures() YIELD name
-					WITH count(*) > 0 AS showCurrentUserExists
-					//CALL dbms.components() YIELD name, versions, edition
-					//WITH showCurrentUserExists,name, versions, edition
-					//WHERE name = 'Neo4j Kernel'
-					RETURN false AS showCurrentUserExists, 'memgraph' AS version, 'COMMUNITY' AS edition"""
-				);
-				Record singleResultRecord = result.single();
-				boolean showCurrentUserExists = singleResultRecord.get("showCurrentUserExists").asBoolean();
-				String version = singleResultRecord.get("version").asString();
-				String edition = singleResultRecord.get("edition").asString();
-				ResultSummary summary = result.consume();
-				return new ExtendedResultSummary(showCurrentUserExists, version, edition, summary);
+				try {
+					Result result = tx.run("""
+						CALL dbms.procedures() YIELD name
+						WHERE name = 'dbms.showCurrentUser'
+						WITH count(*) > 0 AS showCurrentUserExists
+						CALL dbms.components() YIELD name, versions, edition
+						WHERE name = 'Neo4j Kernel'
+						RETURN showCurrentUserExists, 'Neo4j/' + versions[0] AS version, edition"""
+					);
+					Record singleResultRecord = result.single();
+					boolean showCurrentUserExists = singleResultRecord.get("showCurrentUserExists").asBoolean();
+					String version = singleResultRecord.get("version").asString();
+					String edition = singleResultRecord.get("edition").asString();
+					ResultSummary summary = result.consume();
+					return new ExtendedResultSummary(showCurrentUserExists, version, edition, summary);
+				} catch (ClientException e) {
+					if (e.getMessage().contains("There is no procedure named 'dbms.procedures'")) {
+					try (Session session = this.getSchemaSession()) {
+						Result userExists = session.run("SHOW CURRENT USER;");
+						//Result showVersion = session.run("SHOW VERSION;");
+						Result dbName = session.run("SHOW STORAGE INFO;");
+
+						boolean showCurrentUserExists = !userExists.single().get("user").asString().isEmpty();
+						String version = dbName.stream().findFirst().map(m -> m.asMap()).get().get("value").toString();
+						ResultSummary summary = userExists.consume();
+						return new ExtendedResultSummary(showCurrentUserExists, version, "COMMUNITY", summary);
+					}
+					}
+					throw e;
+				}
 			};
 		} else {
 			extendedResultSummaryTransactionWork = tx -> {
@@ -250,14 +260,15 @@ final class DefaultMigrationContext implements MigrationContext {
 			// used here does not exist.
 			String username = "anonymous";
 			if (databaseInformation.showCurrentUserExists) {
+				if (databaseInformation.version.equals("memgraph")) {
+					username = session.run("SHOW CURRENT USER").single().get("user").asString();
+				} else {
 				username = session.executeRead(tx ->
-//					tx.run("CALL dbms.showCurrentUser() YIELD username RETURN username").single().get("username").asString()
-					tx.run("SHOW CURRENT USER").single().get("user").asString()
+					tx.run("CALL dbms.showCurrentUser() YIELD username RETURN username").single().get("username").asString()
 				);
+				}
 			}
 
-			LOGGER.log(Level.INFO, "databaseInformation.version");
-			LOGGER.log(Level.INFO, databaseInformation.version);
 			ServerInfo serverInfo = databaseInformation.server;
 			String schemaDatabase = databaseInformation.database == null ? null : databaseInformation.database.name();
 			String targetDatabase = getConfig().getMigrationTargetIn(this).orElse(schemaDatabase);
